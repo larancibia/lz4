@@ -63,4 +63,11 @@ lz4     file-does-not-exist && exit 1
 lz4 -f  file-does-not-exist && exit 1
 lz4 -t  file-does-not-exist && exit 1
 lz4 -fm file1-dne file2-dne && exit 1
+echo "---- benchmark : input capped below total file size ----"
+datagen -g64M > "${FPREFIX}-cap1"
+datagen -g1M > "${FPREFIX}-cap2"
+(if ulimit -v 262144 2>/dev/null && lz4 -bi0 "$FPREFIX" >/dev/null 2>&1; then
+    cap_out=$(lz4 -bi0 -q "${FPREFIX}-cap1" "${FPREFIX}-cap2")
+    printf '%s\n' "$cap_out" | grep -F " ${FPREFIX}-cap1"
+fi)
 true

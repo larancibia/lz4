@@ -570,11 +570,12 @@ static int BMK_benchCLevel(void* srcBuffer, size_t benchedSize,
 /*! BMK_loadFiles() :
     Loads `buffer` with content of files listed within `fileNamesTable`.
     At most, fills `buffer` entirely */
-static void BMK_loadFiles(void* buffer, size_t bufferSize,
-                          size_t* fileSizes,
-                          const char** fileNamesTable, unsigned nbFiles)
+static size_t BMK_loadFiles(void* buffer, size_t bufferSize,
+                            size_t* fileSizes,
+                            const char** fileNamesTable, unsigned* nbFilesPtr)
 {
     size_t pos = 0, totalSize = 0;
+    unsigned nbFiles = *nbFilesPtr;
     unsigned n;
     for (n=0; n<nbFiles; n++) {
         FILE* f;
@@ -584,12 +585,16 @@ static void BMK_loadFiles(void* buffer, size_t bufferSize,
             fileSizes[n] = 0;
             continue;
         }
+        if ((pos == bufferSize) && (fileSize > 0)) {
+            nbFiles = n;
+            break;
+        }
         f = fopen(fileNamesTable[n], "rb");
         if (f==NULL) END_PROCESS(10, "impossible to open file %s", fileNamesTable[n]);
         DISPLAYUPDATE(2, "Loading %s...       \r", fileNamesTable[n]);
         if (fileSize > bufferSize-pos) { /* buffer too small - stop after this file */
             fileSize = bufferSize-pos;
-            nbFiles=n;
+            nbFiles = n + 1;
         }
         { size_t const readSize = fread(((char*)buffer)+pos, 1, (size_t)fileSize, f);
           if (readSize != (size_t)fileSize) END_PROCESS(11, "could not read %s", fileNamesTable[n]);
@@ -600,6 +605,8 @@ static void BMK_loadFiles(void* buffer, size_t bufferSize,
     }
 
     if (totalSize == 0) END_PROCESS(12, "no data to bench");
+    *nbFilesPtr = nbFiles;
+    return totalSize;
 }
 
 static int BMK_benchFileTable(const char** fileNamesTable, unsigned nbFiles,
@@ -630,7 +637,7 @@ static int BMK_benchFileTable(const char** fileNamesTable, unsigned nbFiles,
     if (!srcBuffer) END_PROCESS(12, "not enough memory");
 
     /* Load input buffer */
-    BMK_loadFiles(srcBuffer, benchedSize, fileSizes, fileNamesTable, nbFiles);
+    benchedSize = BMK_loadFiles(srcBuffer, benchedSize, fileSizes, fileNamesTable, &nbFiles);
 
     /* Bench */
     snprintf (mfName, sizeof(mfName), " %u files", nbFiles);
